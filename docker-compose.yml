@@ -1,0 +1,19 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      ASTERYX_DATA_DIR: /app/data
+      ASTERYX_TENANT_KEYS: ${ASTERYX_TENANT_KEYS:-ORG-A:demo-a-key,ORG-B:demo-b-key,ORG-C:demo-c-key}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-12000000}
+      MAX_JOB_ATTEMPTS: ${MAX_JOB_ATTEMPTS:-3}
+    volumes:
+      - asterix_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+volumes:
+  asterix_data:

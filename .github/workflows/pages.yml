@@ -1,0 +1,59 @@
+name: Validate and deploy GitHub Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install OCR runtime for the real extraction test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-por fonts-dejavu-core poppler-utils
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+      - name: Run backend tests
+        run: pytest -q
+      - name: Validate public site payload
+        run: |
+          test -s docs/index.html
+          test -s docs/report-examples/relatorio-demo-a.pdf
+          test -s docs/report-examples/relatorio-demo-b.pdf
+          python - <<'PY'
+          from pathlib import Path
+          from pypdf import PdfReader
+          for p in Path('docs/report-examples').glob('*.pdf'):
+              reader=PdfReader(str(p))
+              text=' '.join(page.extract_text() or '' for page in reader.pages)
+              assert len(reader.pages) >= 1 and 'Sumário executivo' in text and 'Distribuição por criticidade' in text
+          html=Path('docs/index.html').read_text(encoding='utf-8')
+          assert 'DEMONSTRAÇÃO · DADOS SINTÉTICOS' in html and 'relatorio-demo-a.pdf' in html
+          PY
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deployment
+        uses: actions/deploy-pages@v4
